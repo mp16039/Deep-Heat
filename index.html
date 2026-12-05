@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Heat — Geothermal Engineer</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="world"></canvas>
+
+<header id="topbar" class="hidden">
+  <div class="tb-group brand">🌋 <b>Deep Heat</b></div>
+  <div class="tb-group"><span class="tb-label">Funds</span><b id="tb-money">$0</b></div>
+  <div class="tb-group"><span class="tb-label">Date</span><b id="tb-date">—</b></div>
+  <div class="tb-group speed" id="tb-speed"></div>
+  <div class="tb-group"><span class="tb-label">Net output</span><b id="tb-mw">0 MW</b></div>
+  <div class="tb-group"><span class="tb-label">Spot price</span><b id="tb-price">—</b></div>
+  <div class="tb-group fp-hide"><button id="btn-view" title="Switch perspective (V)">🛰 Overhead view (V)</button><button id="btn-under" class="survey-only" title="Cut away the ground (U)">⛏ Underground (U)</button></div>
+  <div class="tb-group btns fp-hide">
+    <button id="btn-tablet" title="Open the field computer (Tab)">💻 Computer (Tab)</button>
+    <button id="btn-plant" title="Plant controls">⚙ Plant</button>
+    <button id="btn-dash" title="Grid & field dashboard">📊 Dashboard</button>
+    <button id="btn-book" title="Field notes (H)">📘 Notes</button>
+    <button id="btn-menu" title="Save / load / menu">☰</button>
+  </div>
+</header>
+
+<aside id="mission" class="hidden"></aside>
+<div id="legend" class="hidden"></div>
+<nav id="hotbar" class="hidden"></nav>
+<div id="hotbar-tip" class="hidden"></div>
+<aside id="side" class="panel hidden"><button class="close" data-close="side" aria-label="Close">✕</button><div id="side-body"></div></aside>
+<div id="crosshair" class="hidden"><div class="dot"></div><div id="xh-label"></div></div>
+<div id="fp-hint" class="hidden"><b>Click to play</b><br>WASD walk · Shift run · Space jump · wheel or ←/→ tools · click use · E inspect<br>Tab field computer · M map · V overhead view · Esc pause menu</div>
+<div id="pause" class="hidden"><div class="pause-box" id="pause-body"></div></div>
+<div id="device" class="hidden">
+  <div class="dev-frame">
+    <div class="dev-top"><div class="dev-brand">💻 Field computer</div><div id="device-tabs" class="tabs"></div><div id="device-extra"></div><button id="device-close" title="Close the computer (Tab or Esc)">✕ Close</button></div>
+    <div id="device-body"></div>
+  </div>
+</div>
+<div id="toasts"></div>
+
+<div id="modal" class="hidden" role="dialog" aria-modal="true">
+  <div class="modal-box"><button class="close" id="modal-close" aria-label="Close">✕</button><div id="modal-body"></div></div>
+</div>
+
+<div id="start">
+  <div class="start-box">
+    <h1>🌋 Deep Heat</h1>
+    <p class="sub">A first-person geothermal engineering sandbox — walk the field, place sensors, find the reservoir, drill it step by step, build a power station and power the grid.</p>
+    <div class="start-cols">
+      <div>
+        <h3>Campaign (classroom)</h3>
+        <p>Start with $45M. Missions guide you through every stage of a real project, from the first hot spring to a sustainable 50&nbsp;MW power station. Each step unlocks a lesson.</p>
+        <button id="new-campaign" class="primary">Start campaign</button>
+      </div>
+      <div>
+        <h3>Sandbox</h3>
+        <p>Everything unlocked, $2 billion to spend. Experiment freely: try different injection strategies, overproduce, and watch the reservoir respond.</p>
+        <button id="new-sandbox">Start sandbox</button>
+      </div>
+    </div>
+    <div class="start-row">
+      <label>Field seed <input id="seed" type="number" min="1" max="99999" value="2027"></label>
+      <button id="btn-random">🎲 Random field</button>
+      <button id="continue" class="hidden">Continue saved game</button>
+      <label>Graphics <select id="gfx-start"><option value="high">High</option><option value="low">Low (school laptops)</option></select></label>
+    </div>
+    <p class="fine">Every underground block is a cell in a real reservoir simulation (mass & energy conservation, Darcy flow, buoyancy, IAPWS-97 steam tables) inspired by the University of Auckland Geothermal Institute's Waiwera simulator.</p>
+  </div>
+</div>
+
+<div id="loading" class="hidden">
+  <div class="start-box">
+    <h2>Computing the natural state…</h2>
+    <p>Running the 3-D reservoir model (24,576 blocks) through ~24,000 years of geological time until hot upflow, cold recharge and the hot springs reach a steady balance. Real reservoir modellers always do this first!</p>
+    <div class="bar"><div id="load-bar"></div></div>
+    <p id="load-text" class="fine">0%</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/thermo.js"></script>
+<script src="js/reservoir.js"></script>
+<script src="js/plant.js"></script>
+<script src="js/grid.js"></script>
+<script src="js/content.js"></script>
+<script src="js/sensors.js"></script>
+<script src="js/world3d.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/device.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

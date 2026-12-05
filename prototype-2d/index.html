@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Heat — Geothermal Engineer</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="world"></canvas>
+
+<header id="topbar" class="hidden">
+  <div class="tb-group brand">🌋 <b>Deep Heat</b></div>
+  <div class="tb-group"><span class="tb-label">Funds</span><b id="tb-money">$0</b></div>
+  <div class="tb-group"><span class="tb-label">Date</span><b id="tb-date">—</b></div>
+  <div class="tb-group speed" id="tb-speed"></div>
+  <div class="tb-group"><span class="tb-label">Net output</span><b id="tb-mw">0 MW</b></div>
+  <div class="tb-group"><span class="tb-label">Spot price</span><b id="tb-price">—</b></div>
+  <div class="tb-group">
+    <label class="tb-label" for="tb-view">View</label>
+    <select id="tb-view">
+      <option value="geology">⛏ Geology</option>
+      <option value="temp">🌡 Temperature</option>
+      <option value="res">📡 Resistivity (MT)</option>
+      <option value="pressure">⬇ Pressure change</option>
+      <option value="perm">🧱 Permeability</option>
+    </select>
+    <label class="xray" title="Teacher mode: reveal the whole subsurface (what the model really looks like)"><input type="checkbox" id="tb-xray"> X-ray</label>
+  </div>
+  <div class="tb-group btns">
+    <button id="btn-plant" title="Plant controls (P)">⚙ Plant</button>
+    <button id="btn-dash" title="Grid & field dashboard (D)">📊 Dashboard</button>
+    <button id="btn-book" title="Field notes (H)">📘 Notes</button>
+    <button id="btn-menu" title="Save / load / menu">☰</button>
+  </div>
+</header>
+
+<aside id="mission" class="hidden"></aside>
+<div id="legend" class="hidden"></div>
+<nav id="hotbar" class="hidden"></nav>
+<div id="hotbar-tip" class="hidden"></div>
+<aside id="side" class="panel hidden"><button class="close" data-close="side" aria-label="Close">✕</button><div id="side-body"></div></aside>
+<aside id="plant" class="panel hidden"><button class="close" data-close="plant" aria-label="Close">✕</button><div id="plant-body"></div></aside>
+<div id="toasts"></div>
+
+<div id="modal" class="hidden" role="dialog" aria-modal="true">
+  <div class="modal-box"><button class="close" id="modal-close" aria-label="Close">✕</button><div id="modal-body"></div></div>
+</div>
+
+<div id="start">
+  <div class="start-box">
+    <h1>🌋 Deep Heat</h1>
+    <p class="sub">A geothermal engineering sandbox — explore, drill, build, and power the grid.</p>
+    <div class="start-cols">
+      <div>
+        <h3>Campaign (classroom)</h3>
+        <p>Start with $45M. Missions guide you through every stage of a real project, from the first hot spring to a sustainable 50&nbsp;MW power station. Each step unlocks a lesson.</p>
+        <button id="new-campaign" class="primary">Start campaign</button>
+      </div>
+      <div>
+        <h3>Sandbox</h3>
+        <p>Everything unlocked, $2 billion to spend. Experiment freely: try different injection strategies, overproduce, and watch the reservoir respond.</p>
+        <button id="new-sandbox">Start sandbox</button>
+      </div>
+    </div>
+    <div class="start-row">
+      <label>Field seed <input id="seed" type="number" min="1" max="99999" value="2027"></label>
+      <button id="btn-random">🎲 Random field</button>
+      <button id="continue" class="hidden">Continue saved game</button>
+    </div>
+    <p class="fine">Every underground block is a cell in a real reservoir simulation (mass & energy conservation, Darcy flow, buoyancy, IAPWS-97 steam tables) inspired by the University of Auckland Geothermal Institute's Waiwera simulator.</p>
+  </div>
+</div>
+
+<div id="loading" class="hidden">
+  <div class="start-box">
+    <h2>Computing the natural state…</h2>
+    <p>Running the reservoir model through ~38,000 years of geological time until hot upflow, cold recharge and the hot springs reach a steady balance. Real reservoir modellers always do this first!</p>
+    <div class="bar"><div id="load-bar"></div></div>
+    <p id="load-text" class="fine">0%</p>
+  </div>
+</div>
+
+<script src="js/thermo.js"></script>
+<script src="js/reservoir.js"></script>
+<script src="js/plant.js"></script>
+<script src="js/grid.js"></script>
+<script src="js/content.js"></script>
+<script src="js/render.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
