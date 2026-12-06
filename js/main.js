@@ -28,6 +28,7 @@
     { id: 'inj', icon: '💧', name: 'Injection well rig', desc: 'Drill a well to return used brine to the reservoir. Not too close to your production wells!' },
     { id: 'pipe', icon: '➖', name: P.B.pipe.name, cost: P.B.pipe.cost, desc: P.B.pipe.desc },
     { id: 'separator', icon: '🌀', name: P.B.separator.name, cost: P.B.separator.cost, desc: P.B.separator.desc },
+    { id: 'flash2', icon: '♨️', name: P.B.flash2.name, cost: P.B.flash2.cost, desc: P.B.flash2.desc },
     { id: 'bpunit', icon: '💨', name: P.B.bpunit.name, cost: P.B.bpunit.cost, desc: P.B.bpunit.desc },
     { id: 'turbine', icon: '⚡', name: P.B.turbine.name, cost: P.B.turbine.cost, desc: P.B.turbine.desc },
     { id: 'cooling', icon: '🏭', name: P.B.cooling.name, cost: P.B.cooling.cost, desc: P.B.cooling.desc },
@@ -37,7 +38,7 @@
     { id: 'flag', icon: '🚩', name: 'Waypoint flag', desc: 'Mark a spot to come back to — from the overhead view, or on an underground block to mark that depth. In first person its light beam and distance show from anywhere. Click a flag again to remove it. (F drops one with any tool.)' },
     { id: 'demolish', icon: '💥', name: 'Demolish', desc: 'Remove a building (30% refund) or plug and abandon a well.' },
   ];
-  const BUILDINGS = ['pipe', 'separator', 'bpunit', 'turbine', 'cooling', 'binary', 'direct', 'substation'];
+  const BUILDINGS = ['pipe', 'separator', 'flash2', 'bpunit', 'turbine', 'cooling', 'binary', 'direct', 'substation'];
   const RIGS = ['monitor', 'prod', 'inj'];
   const DRILLS = ['tg', 'monitor', 'prod', 'inj'];
 
@@ -56,7 +57,7 @@
     money: 0, lastPrice: 0, flags: {}, stats: {}, unlocked: new Set(), seenLessons: new Set(),
     missionIdx: 0, hist: [], nextId: 1, resAcc: 0, dataVersion: 0, chemSamples: {}, rot: 0,
     sub: { on: false, prop: 'temp', src: 'measured', sx: 16, sy: 16, sz: 8, showX: true, showY: true, showZ: false },
-    settings: { psep: 7, binOut: 120, reinject: true, daylight: 'cycle' },
+    settings: { psep: 7, psep2: 2, binOut: 120, reinject: true, daylight: 'cycle' },
     wells() { return this.tiles.filter((t) => t && t.well); },
   };
   G.game = game;
@@ -94,7 +95,7 @@
         mode, seed, res: m, grid: G.grid.create(seed), tiles: new Array(R.NXY).fill(null), hour: 0, hourAcc: 0,
         money: mode === 'sandbox' ? 2e9 : 45e6, flags: {}, missionIdx: 0, hist: [], nextId: 1, resAcc: 0, dataVersion: 0, chemSamples: {},
         stats: { mtSurveys: 0, tgHoles: 0, chem: 0, yearsProducing: 0, daysProducing: 0, longCF: 0, revenue: 0, spent: 0 },
-        settings: { psep: 7, binOut: 120, reinject: true, daylight: (game.settings && game.settings.daylight) || 'cycle' },
+        settings: { psep: 7, psep2: 2, binOut: 120, reinject: true, daylight: (game.settings && game.settings.daylight) || 'cycle' },
         unlocked: new Set(mode === 'sandbox' ? TOOLS.map((t) => t.id).concat(['bigbore', 'stimulate', 'pump', 'xray']) : ['computer', 'inspect', 'flag', 'demolish']),
         seenLessons: new Set(), tool: 'inspect', speed: 1, selected: null, waypoints: [], wpNext: 0,
       });
@@ -426,7 +427,7 @@
   // ---- Plant connections --------------------------------------------------------
   // Buildings work together when they touch side by side (pipes bridge gaps).
   // netInfo says which network each tile is in and what each network contains.
-  const PLANT = new Set(['separator', 'bpunit', 'turbine', 'cooling', 'binary', 'direct', 'substation']);
+  const PLANT = new Set(['separator', 'flash2', 'bpunit', 'turbine', 'cooling', 'binary', 'direct', 'substation']);
   let netInfo = { netOf: new Int32Array(R.NXY).fill(-1), nets: [] };
   function computeNets() {
     const nets = P.networks(game.tiles), netOf = new Int32Array(R.NXY).fill(-1);
@@ -447,6 +448,7 @@
   const GEN = ['bpunit', 'turbine', 'binary'];
   const NEED = {
     prod: [[['separator', 'binary'], 'a separator'], [GEN, 'a turbine or binary unit'], [['substation'], 'a substation']],
+    flash2: [[['separator'], 'a separator'], [['turbine', 'bpunit'], 'a steam turbine']],
     separator: [[['prod'], 'a production well'], [GEN, 'a turbine or binary unit'], [['substation'], 'a substation']],
     bpunit: [[['prod'], 'a production well'], [['separator'], 'a separator'], [['substation'], 'a substation']],
     turbine: [[['prod'], 'a production well'], [['separator'], 'a separator'], [['substation'], 'a substation'], [['cooling'], 'a cooling tower (optional, doubles its output)']],
@@ -680,12 +682,12 @@
       drag.lx = e.clientX; drag.ly = e.clientY;
     }
     if (e.target !== canvas) { W.setHover(null); game.hover = null; return; }
-    hover(W.pick(e.clientX, e.clientY, game));
+    hover(W.pick(e.clientX, e.clientY, game, surfaceTool()));
   });
   addEventListener('mouseup', (e) => {
     const d = drag; drag = null;
     if (W.mode !== 'survey' || !d || d.moved || e.target !== canvas || !game.running || d.btn !== 0 || d.shift) return;
-    const hit = W.pick(e.clientX, e.clientY, game);
+    const hit = W.pick(e.clientX, e.clientY, game, surfaceTool());
     if (hit) click(hit);
   });
   canvas.addEventListener('wheel', (e) => {
@@ -736,9 +738,14 @@
     if (D.isOpen || modalOpen) { if (k === 'm' && D.isOpen && D.state.tab === 'map') D.close(); return; }
     if (e.key === ' ' && W.mode === 'survey') { e.preventDefault(); setSpeed(game.speed === 0 ? (game._lastSpeed || 1) : 0); }
     if (e.key === ' ') e.preventDefault();
-    // 1–0 pick tools 1–10, Shift+1–0 tools 11–20; ←/→ (first person) or [ ] cycle
+    // 1–0 pick a slot on the current hotbar page (Shift+1–0 always the second page);
+    // a tap of Shift or ↑/↓ flips the page; ←/→ (first person), [ ] or the wheel cycle
+    const isShift = e.key === 'Shift' || /^Shift/.test(e.code || '');
+    if (isShift) { if (!e.repeat) shiftTap = { t: performance.now(), other: false }; }
+    else if (shiftTap) shiftTap.other = true;
     const n = e.code && e.code.startsWith('Digit') ? '1234567890'.indexOf(e.code.slice(5)) : -1;
-    if (n >= 0) { const t = TOOLS[n + (e.shiftKey ? 10 : 0)]; if (t) selectTool(t.id); }
+    if (n >= 0) { const t = TOOLS[n + (e.shiftKey ? 10 : (game.hbPage || 0) * 10)]; if (t) selectTool(t.id); }
+    if (W.mode === 'fp' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); flipPage(); }
     if (e.key === '[' || (W.mode === 'fp' && e.key === 'ArrowLeft')) { e.preventDefault(); cycleTool(-1); }
     if (e.key === ']' || (W.mode === 'fp' && e.key === 'ArrowRight')) { e.preventDefault(); cycleTool(1); }
     if (k === 'v') setView(W.mode === 'fp' ? 'survey' : 'fp');
@@ -750,9 +757,20 @@
     if (k === 'f') { if (W.mode === 'fp') { if (locked()) toggleWaypoint(W.pickCenter(game, 400)); } else toggleWaypoint(game.hover); }
     if (k === 'e' && W.mode === 'fp' && locked()) inspect(W.pickCenter(game, REACH));
   });
-  addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+  addEventListener('keyup', (e) => {
+    keys[e.key.toLowerCase()] = false;
+    // a quick tap of Shift on its own (not while running) flips the hotbar page
+    const isShift = e.key === 'Shift' || /^Shift/.test(e.code || '');
+    if (isShift && shiftTap && !shiftTap.other && performance.now() - shiftTap.t < 350 && game.running && !D.isOpen && !pauseOpen) {
+      const walking = ['w', 'a', 's', 'd'].some((q) => keys[q]);
+      if (!walking) flipPage();
+    }
+    if (isShift) shiftTap = null;
+  });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
+  // buildings and surface sensors always go on the ground, even with the ground cut away
+  const surfaceTool = () => BUILDINGS.includes(game.tool) || ['mt', 'seismic', 'chem', 'demolish'].includes(game.tool);
   function rotateBuild() { game.rot = (game.rot + 1) % 4; game._hoverKey = ''; }
   function cycleTool(dir) {
     const avail = TOOLS.filter((t) => game.unlocked.has(t.id));
@@ -760,9 +778,19 @@
     i = (i + dir + avail.length) % avail.length;
     selectTool(avail[i].id);
   }
+  let shiftTap = null;
   function selectTool(id) {
     if (!game.unlocked.has(id)) { UI.toast('🔒 Locked — complete missions to unlock this.', 'bad'); return; }
-    game.tool = id; UI.refreshHotbar(); UI.showToolTip(id);
+    game.tool = id; game.hbPage = Math.floor(TOOLS.findIndex((t) => t.id === id) / 10); UI.refreshHotbar(); UI.showToolTip(id);
+  }
+  // show the other ten slots and hold the tool in the same slot there (if it is unlocked)
+  function flipPage() {
+    const pages = Math.ceil(TOOLS.length / 10);
+    const slot = TOOLS.findIndex((t) => t.id === game.tool) % 10;
+    game.hbPage = ((game.hbPage || 0) + 1) % pages;
+    const t = TOOLS[game.hbPage * 10 + slot] || TOOLS[game.hbPage * 10];
+    if (t && game.unlocked.has(t.id)) { game.tool = t.id; UI.showToolTip(t.id); }
+    UI.refreshHotbar();
   }
 
   function hover(hit) {
@@ -854,7 +882,7 @@
       if (!can) for (const k in keys) keys[k] = false; // no walking while a screen is up
       if (W.mode === 'fp') {
         W.fpMove(dt, {
-          f: can ? (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) : 0,
+          f: can ? (keys.w ? 1 : 0) - (keys.s ? 1 : 0) : 0,
           s: can ? (keys.d ? 1 : 0) - (keys.a ? 1 : 0) : 0,
           run: !!keys.shift, jump: can && !!keys[' '],
         });
@@ -893,7 +921,7 @@
     requestAnimationFrame(frame);
   }
 
-  G.main = { skip, autoConnect, connectionInfo, get netInfo() { return netInfo; }, setGraphics, isLooking: () => W.mode === 'fp' && locked(), resumeLook, openPause, closePause, openComputer, get paused() { return pauseOpen; }, get lockWorked() { return lockWorked; }, dragLook: () => noLock, hoverLook: () => hoverLook, fastForward, newGame, save, load, hasSave, setSpeed, selectTool, setSub, setView, solvePlant, startDrill, startRig, rigAction, placeBuilding, placeSensor, canPlace, springAt, checkMissions, demolish, SPEEDS, TOOLS, BUILDINGS, RIG, get skipClick() { return skipClick; } };
+  G.main = { flipPage, skip, autoConnect, connectionInfo, get netInfo() { return netInfo; }, setGraphics, isLooking: () => W.mode === 'fp' && locked(), resumeLook, openPause, closePause, openComputer, get paused() { return pauseOpen; }, get lockWorked() { return lockWorked; }, dragLook: () => noLock, hoverLook: () => hoverLook, fastForward, newGame, save, load, hasSave, setSpeed, selectTool, setSub, setView, solvePlant, startDrill, startRig, rigAction, placeBuilding, placeSensor, canPlace, springAt, checkMissions, demolish, SPEEDS, TOOLS, BUILDINGS, RIG, get skipClick() { return skipClick; } };
   UI.init(); D.init();
   requestAnimationFrame(frame);
 })();

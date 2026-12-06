@@ -60,8 +60,10 @@
     const L = G.content.LESSONS[key];
     if (!L) return cb && cb();
     game().seenLessons.add(key);
-    modal(`<div class="lesson-tag">📘 Field notes</div><h2>${L.title}</h2>${L.body}<div class="row" style="margin-top:14px"><button class="primary" id="lesson-ok">Got it</button></div>`, { onClose: cb });
+    modal(`<div class="lesson-tag">📘 Field notes</div><h2>${L.title}</h2>${L.body}<div class="row" style="margin-top:14px"><button class="primary" id="lesson-ok">Got it</button></div>`, { onClose: cb, wide: /logpair|note-shot|pg-|data-explain/.test(L.body) });
     $('lesson-ok').onclick = closeModal;
+    // illustrated notes: draw example well logs
+    $('modal-body').querySelectorAll('canvas[data-welllog]').forEach((cv) => G.device.drawWellLog(cv, G.content.EXAMPLE_WELLS[cv.dataset.welllog]));
   }
 
   // ---- Top bar ---------------------------------------------------------------
@@ -105,15 +107,18 @@
   // ---- Hotbar --------------------------------------------------------------
   function refreshHotbar() {
     const g = game();
-    $('hotbar').innerHTML = G.TOOLS.map((t, i) => {
-      const locked = !g.unlocked.has(t.id);
-      return `<button class="slot ${g.tool === t.id ? 'on' : ''} ${locked ? 'locked' : ''}" data-tool="${t.id}" aria-label="${t.name}">${i < 20 ? `<span class="k">${i < 10 ? '' : '⇧'}${(i + 1) % 10}</span>` : ''}${t.icon}${locked ? '<span class="lock">🔒</span>' : ''}</button>`;
-    }).join('');
+    // two pages of ten slots; Shift (tap) or ↑/↓ flips between them
+    const pages = Math.ceil(G.TOOLS.length / 10), page = Math.min(g.hbPage || 0, pages - 1);
+    $('hotbar').innerHTML = `<button class="slot page" data-page="1" title="Other tools (tap Shift, or ↑ / ↓)"><span class="pg-n">${page + 1}/${pages}</span><span class="pg-k">⇧</span></button>` +
+      G.TOOLS.slice(page * 10, page * 10 + 10).map((t, i) => {
+        const locked = !g.unlocked.has(t.id);
+        return `<button class="slot ${g.tool === t.id ? 'on' : ''} ${locked ? 'locked' : ''}" data-tool="${t.id}" aria-label="${t.name}"><span class="k">${(i + 1) % 10}</span>${t.icon}${locked ? '<span class="lock">🔒</span>' : ''}</button>`;
+      }).join('');
   }
   function initHotbar() {
-    $('hotbar').onclick = (e) => { const b = e.target.closest('.slot'); if (b) G.main.selectTool(b.dataset.tool); };
+    $('hotbar').onclick = (e) => { const b = e.target.closest('.slot'); if (!b) return; if (b.dataset.page) G.main.flipPage(); else G.main.selectTool(b.dataset.tool); };
     $('hotbar').onmouseover = (e) => {
-      const b = e.target.closest('.slot'); if (!b) return;
+      const b = e.target.closest('.slot'); if (!b || b.dataset.page) return;
       const t = G.TOOLS.find((x) => x.id === b.dataset.tool);
       const locked = !game().unlocked.has(t.id);
       let cost = t.cost ? ` — <b>$${money(t.cost)}</b>` : '';
@@ -147,7 +152,8 @@
       <h4>How to do it</h4><ol class="ex-steps">${E.steps.map((s) => `<li>${s}</li>`).join('')}</ol>
       ${E.tip ? `<p class="note">💡 ${E.tip}</p>` : ''}
       <div class="real"><h4>🌏 In real life</h4><p>${E.real}</p></div>
-      <div class="row" style="margin-top:12px"><button class="primary" id="ex-ok">Got it</button><button id="ex-notes">📘 Read the notes</button><button id="ex-rl">How the game differs from reality</button></div>`, { wide: true });
+      <div class="row" style="margin-top:12px"><button class="primary" id="ex-ok">Got it</button><button id="ex-notes">📘 Read the notes</button>${E.more ? `<button id="ex-more">📘 ${G.content.LESSONS[E.more].title}</button>` : ''}<button id="ex-rl">How the game differs from reality</button></div>`, { wide: true });
+    if (E.more) $('ex-more').onclick = () => lesson(E.more);
     $('ex-ok').onclick = closeModal;
     $('ex-notes').onclick = () => lesson(M.lesson);
     $('ex-rl').onclick = () => lesson('reallife');
@@ -404,6 +410,98 @@
     <p class="fine">Buildings work together only when they <b>touch side by side</b> (N/S/E/W) — pipes bridge the gaps and are laid for you automatically. A <b style="color:#ffb020">⚠</b> sign floats over anything still missing a link.</p></div>`;
   }
 
+  // ---- Your stations: every group of units joined by pipes is drawn as its own diagram ----
+  const ICON = { office: '🏢', prod: '🛢️', inj: '💧', pipe: '' };
+  const iconOf = (type) => ICON[type] != null ? ICON[type] : ((G.TOOLS.find((t) => t.id === type) || {}).icon || '▪');
+  function stations() {
+    const g = game(), po = g.plantOut || {}, nets = po.nets || [];
+    const list = [];
+    nets.forEach((n, i) => {
+      const cnt = {};
+      for (const c of n.tiles) { const t = g.tiles[c]; if (!t) continue; const k = t.well ? (t.status === 'ready' || t.status === 'heating' ? t.type : 'rig') : t.type; cnt[k] = (cnt[k] || 0) + 1; }
+      const units = Object.keys(cnt).filter((k) => !['pipe', 'office', 'rig', 'monitor', 'tg'].includes(k));
+      if (!units.length || (units.length === 1 && (cnt.prod || cnt.inj) === n.tiles.length && n.tiles.length === 1)) return; // a lone well is not a station yet
+      list.push({ n, cnt, idx: i });
+    });
+    return list;
+  }
+  // the real layout, seen from above: icons where the units are, lines where they join
+  function stationMap(n) {
+    const g = game(), xs = n.tiles.map((c) => c % R.NX), ys = n.tiles.map((c) => (c / R.NX) | 0);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1;
+    const cs = Math.max(16, Math.min(40, Math.floor(220 / Math.max(w, h))));
+    const set = new Set(n.tiles);
+    let lines = '', icons = '';
+    for (const c of n.tiles) {
+      const x = c % R.NX - x0, y = ((c / R.NX) | 0) - y0, t = g.tiles[c];
+      const cx = (x + 0.5) * cs, cy = (y + 0.5) * cs;
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const j = c + dx + dy * R.NX;
+        if (c % R.NX + dx >= R.NX || !set.has(j)) continue;
+        const t2 = g.tiles[j], elec = ['substation', 'office'].includes(t.type) || ['substation', 'office'].includes(t2.type);
+        lines += `<line x1="${cx}" y1="${cy}" x2="${cx + dx * cs}" y2="${cy + dy * cs}" class="${elec ? 'sm-cable' : 'sm-pipe'}"/>`;
+      }
+      icons += t.type === 'pipe' ? `<circle cx="${cx}" cy="${cy}" r="2.5" class="sm-node"/>` : `<rect x="${x * cs + 1}" y="${y * cs + 1}" width="${cs - 2}" height="${cs - 2}" rx="4" class="sm-tile"/><text x="${cx}" y="${cy + cs * 0.17}" font-size="${cs * 0.5}">${iconOf(t.type)}</text>`;
+    }
+    return `<svg class="st-map" viewBox="-2 -2 ${w * cs + 4} ${h * cs + 4}" style="width:${Math.min(240, w * cs + 4)}px" role="img" aria-label="Layout of this station seen from above">${lines}${icons}</svg>`;
+  }
+  // the process: what flows from which unit to which, with this station's numbers
+  function stationFlow(st) {
+    const c = st.cnt, r = st.n, f = (v, u) => `${(v || 0).toFixed(1)} ${u}`;
+    const gen = (c.turbine || 0) + (c.bpunit || 0), hasProd = c.prod > 0;
+    const box = (x, y, k, name, n, need) => {
+      if (!n && !need) return '';
+      return `<g class="sf-box ${n ? '' : 'miss'}"><rect x="${x}" y="${y}" width="96" height="44" rx="7"/><text x="${x + 48}" y="${y + 19}" class="sf-t">${iconOf(k)} ${name}</text><text x="${x + 48}" y="${y + 35}" class="sf-s">${n ? '× ' + n : 'missing'}</text></g>`;
+    };
+    const arr = (x1, y1, x2, y2, label, cls) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="sf-a ${cls || ''}" marker-end="url(#sf-head)"/>${label ? `<text x="${(x1 + x2) / 2}" y="${Math.min(y1, y2) + (y1 === y2 ? -5 : (Math.abs(y2 - y1) / 2))}" class="sf-l" ${y1 !== y2 ? `dx="6" text-anchor="start"` : ''}>${label}</text>` : ''}`;
+    let s = `<defs><marker id="sf-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8b98a5"/></marker></defs>`;
+    // top row: wells → separator → turbine → substation
+    s += box(4, 10, 'prod', 'Prod. wells', c.prod, true);
+    const needSep = hasProd && !c.binary;
+    s += box(150, 10, 'separator', 'Separator', c.separator, needSep);
+    s += box(296, 10, gen ? 'turbine' : 'binary', gen ? (c.turbine ? 'Turbine' : 'BP unit') : 'Generator', gen || (c.binary ? 0 : 0), !c.binary);
+    s += box(442, 10, 'substation', 'Substation', c.substation, true);
+    if (c.prod && c.separator) s += arr(100, 32, 148, 32, f(r.produced, 'kg/s'));
+    if (c.separator && gen) s += arr(246, 32, 294, 32, f(r.steam, 'kg/s'));
+    if (gen && c.substation) s += arr(392, 32, 440, 32, f(r.grossMW, 'MW'), 'pw');
+    // LP flash under the separator, cooling under the turbine
+    if (c.flash2) { s += box(150, 80, 'flash2', 'LP flash', c.flash2); s += arr(198, 56, 198, 78, ''); if (gen) s += `<line x1="246" y1="102" x2="294" y2="44" class="sf-a" marker-end="url(#sf-head)"/><text x="252" y="122" class="sf-l" text-anchor="start">LP steam</text>`; }
+    if (c.cooling) { s += box(296, 80, 'cooling', 'Cooling', c.cooling); s += arr(344, 78, 344, 56, ''); }
+    // bottom row: brine → binary → direct use → injection
+    const by = 150;
+    s += box(150, by, 'binary', 'Binary', c.binary);
+    s += box(296, by, 'direct', 'Direct use', c.direct);
+    s += box(442, by, 'inj', 'Inj. wells', c.inj, hasProd);
+    if (c.separator || c.binary) {
+      const from = c.flash2 ? 124 : 56, firstX = c.binary ? 150 : c.direct ? 296 : 442;
+      if (c.binary && !c.separator) s += `<path d="M52 56 V ${by + 22} H 148" class="sf-a" marker-end="url(#sf-head)"/><text x="62" y="${by - 30}" class="sf-l" text-anchor="start">${f(r.produced, 'kg/s')}</text><text x="62" y="${by - 16}" class="sf-l" text-anchor="start">hot water</text>`;
+      else if (c.binary) s += arr(198, from, 198, by - 2, f(r.brine, 'kg/s brine'));
+      else s += `<path d="M198 ${from} V ${by + 22} H ${firstX - 2}" class="sf-a" marker-end="url(#sf-head)"/><text x="204" y="${by - 6}" class="sf-l" text-anchor="start">${f(r.brine, 'kg/s brine')}</text>`;
+      if (c.binary && c.direct) s += arr(246, by + 22, 294, by + 22, '');
+      if ((c.binary || c.direct) && c.inj) s += arr(c.direct ? 392 : 246, by + 22, 440, by + 22, f(r.injected, 'kg/s'));
+      if (c.binary && c.substation) s += `<path d="M246 ${by + 6} C 330 ${by - 30}, 420 110, 490 56" class="sf-a pw" marker-end="url(#sf-head)"/>`;
+    }
+    if (c.inj && hasProd && !(c.separator || c.binary)) s += `<text x="494" y="${by + 60}" class="sf-l">waiting for brine</text>`;
+    return `<svg class="st-flow" viewBox="0 0 550 ${by + 66}" role="img" aria-label="Process diagram of this station">${s}</svg>`;
+  }
+  function stationsHtml() {
+    const list = stations();
+    if (!list.length) return `<p class="fine">No stations yet. Units that touch, or are joined by pipes, form a station. Each one gets its own diagram here.</p>`;
+    return list.map((st, k) => {
+      const r = st.n, g = game();
+      const cs = r.tiles.map((c) => [c % R.NX, (c / R.NX) | 0]);
+      const mx = cs.reduce((a, b) => a + b[0], 0) / cs.length, my = cs.reduce((a, b) => a + b[1], 0) / cs.length;
+      const ok = r.MW > 0.05, warn = r.note || ((r.dumped || 0) > 1 ? 'Brine is being dumped: add injection wells' : '') || (r.ssi > 1.1 ? `Silica scaling risk (index ${r.ssi.toFixed(2)})` : '');
+      return `<div class="station">
+        <div class="st-head"><b>Station ${String.fromCharCode(65 + k)}</b><span class="fine">${km(Math.round(mx), Math.round(my))} · ${r.tiles.length} tiles</span>
+          <span class="st-mw ${ok ? 'okc' : ''}">${ok ? '⚡ ' + r.MW.toFixed(1) + ' MW net' : 'not generating'}</span>
+          <button class="st-go" data-x="${mx}" data-y="${my}">📍 Show me</button></div>
+        ${warn ? `<p class="note warn">⚠ ${warn}</p>` : ''}
+        <div class="st-body"><div><div class="fine">Layout from above</div>${stationMap(r)}</div><div class="st-fw"><div class="fine">What flows where</div>${stationFlow(st)}</div></div>
+      </div>`;
+    }).join('');
+  }
+
   // ---- Plant panel -----------------------------------------------------------
   function togglePlant() { G.device.toggle('plant'); }
   let pgOpen = null; // remembers whether the layout guide is folded
@@ -412,8 +510,11 @@
     if (!$('plant-body')) return;
     const fl = TH.tsat(S.psep * 1e5);
     let h = `<h3>⚙ Plant control room</h3>
+      <h4>Your stations</h4><div id="stations">${stationsHtml()}</div>
       <details class="pg-wrap" id="pg-det" ${(pgOpen == null ? !g.tiles.some((t) => t && t.type === 'substation') : pgOpen) ? 'open' : ''}><summary>🧭 How to lay out a power station</summary>${plantGuide()}</details>
       <div class="slider"><span>Separator pressure</span><b id="v-psep">${S.psep.toFixed(1)} bar (${fl.toFixed(0)} °C)</b><input id="s-psep" type="range" min="2" max="20" step="0.5" value="${S.psep}"></div>
+      ${g.tiles.some((t) => t && t.type === 'flash2') ? `<div class="slider"><span>LP flash pressure (double flash)</span><b id="v-psep2">${(S.psep2 || 2).toFixed(1)} bar</b><input id="s-psep2" type="range" min="0.5" max="6" step="0.1" value="${S.psep2 || 2}"></div>` : ''}
+      ${po && po.ssi ? `<p class="fine">Silica saturation index of your brine: <b class="${po.ssi > 1.1 ? 'bad' : 'okc'}">${po.ssi.toFixed(2)}</b> ${po.ssi > 1.1 ? '— scaling risk (keep brine hotter)' : '— OK'}. See 🔬 Inside the plant.</p>` : ''}
       <div class="slider"><span>Binary outlet temperature</span><b id="v-bin">${S.binOut} °C</b><input id="s-bin" type="range" min="70" max="160" step="5" value="${S.binOut}"></div>
       <label class="row" style="font-size:13px"><input type="checkbox" id="s-inj" ${S.reinject ? 'checked' : ''}> Reinject brine (otherwise it's discharged to the river — fined!)</label>`;
     h += `<h4>Mass balance</h4><div class="kv">
@@ -438,8 +539,10 @@
     h += `<h4>Separator pressure optimiser</h4><p>Potential power from your wells (if turbines were unlimited, condensing) at each separator pressure:</p><div class="chart-wrap"><canvas id="ch-sep"></canvas></div>`;
     $('plant-body').innerHTML = h;
     $('pg-det').ontoggle = (e) => { pgOpen = e.target.open; };
+    $('stations').onclick = (e) => { const b = e.target.closest('.st-go'); if (!b) return; G.device.close(); G.main.setView('survey'); G.world.focus(+b.dataset.x, +b.dataset.y); if (G.world.cam) G.world.cam.dist = Math.min(G.world.cam.dist || 120, 90); };
     $('s-psep').oninput = (e) => { S.psep = +e.target.value; G.main.solvePlant(); $('v-psep').textContent = `${S.psep.toFixed(1)} bar (${TH.tsat(S.psep * 1e5).toFixed(0)} °C)`; };
     $('s-psep').onchange = plantPanel;
+    if ($('s-psep2')) { $('s-psep2').oninput = (e) => { S.psep2 = Math.min(+e.target.value, S.psep - 0.5); G.main.solvePlant(); $('v-psep2').textContent = S.psep2.toFixed(1) + ' bar'; }; $('s-psep2').onchange = plantPanel; }
     $('s-bin').oninput = (e) => { S.binOut = +e.target.value; G.main.solvePlant(); $('v-bin').textContent = S.binOut + ' °C' + (S.binOut < 110 ? ' ⚠ silica scaling risk' : ''); };
     $('s-bin').onchange = plantPanel;
     $('s-inj').onchange = (e) => { S.reinject = e.target.checked; G.main.solvePlant(); plantPanel(); };
@@ -534,7 +637,7 @@
   // ---- First-person HUD: crosshair, target label, tool tip ----------------------------
   function refreshCrosshair() {
     const fp = G.world.mode === 'fp', lk = G.main.isLooking();
-    if (G.main.dragLook() && !G.main.lockWorked) $('fp-hint').innerHTML = '<b>Click to play</b><br>This window cannot capture the mouse, so the view follows the cursor — rest it at the screen edge to keep turning.<br>For proper mouse-look, open the game in Chrome or Edge (run <b>Play Deep Heat.bat</b>).<br>WASD walk · wheel or ←/→ tools · Tab field computer · Esc pause menu';
+    if (G.main.dragLook() && !G.main.lockWorked) $('fp-hint').innerHTML = '<b>Click to play</b><br>This window cannot capture the mouse, so the view follows the cursor — rest it at the screen edge to keep turning.<br>For proper mouse-look, open the game in Chrome or Edge (run <b>Play Deep Heat.bat</b>).<br>WASD walk · wheel or ←/→ tools · tap Shift or ↑/↓ for more tools · Tab field computer · Esc pause menu';
     $('crosshair').classList.toggle('hidden', !fp || !lk || G.main.paused);
     $('fp-hint').classList.toggle('hidden', !game().running || !fp || lk || G.main.paused || G.device.isOpen || !$('modal').classList.contains('hidden'));
   }
@@ -658,9 +761,9 @@
     const g = game(), L = G.content.LESSONS;
     const keys = Object.keys(L);
     modal(`<h2>📘 Field notes</h2><p>Your engineering handbook. ${g.mode === 'campaign' ? 'Notes unlock as you progress.' : ''}</p>
-      <div class="book-list">${keys.map((k) => { const open = g.mode === 'sandbox' || g.seenLessons.has(k) || k === 'reallife'; return `<button data-l="${k}" ${open ? '' : 'disabled'}>${open ? '📄' : '🔒'} ${L[k].title}</button>`; }).join('')}</div>
+      <div class="book-list">${keys.map((k) => { const open = g.mode === 'sandbox' || g.seenLessons.has(k) || k === 'reallife' || k === 'habits'; return `<button data-l="${k}" ${open ? '' : 'disabled'}>${open ? '📄' : '🔒'} ${L[k].title}</button>`; }).join('')}</div>
       <h4 style="margin-top:16px">Controls</h4>
-      <p><b>First person:</b> click to look around · <b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump · <b>mouse wheel</b>, <b>← / →</b> or <b>[ ]</b> cycle tools, <b>1–0</b> and <b>Shift+1–9</b> pick one directly · <b>left-click</b> use it · <b>R</b> / right-click rotate a building · <b>E</b> inspect · <b>F</b> drop a 🚩 waypoint flag (also works in the overhead and underground views) · <b>Tab</b> (or the 💻 slot) field computer · <b>M</b> map · <b>Esc</b> pause menu.</p>
+      <p><b>First person:</b> click to look around · <b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump · <b>mouse wheel</b>, <b>← / →</b> or <b>[ ]</b> cycle tools, <b>1–0</b> pick a slot · tap <b>Shift</b> or <b>↑ / ↓</b> to flip to the other 10 tools · <b>left-click</b> use it · <b>R</b> / right-click rotate a building · <b>E</b> inspect · <b>F</b> drop a 🚩 waypoint flag (also works in the overhead and underground views) · <b>Tab</b> (or the 💻 slot) field computer · <b>M</b> map · <b>Esc</b> pause menu.</p>
       <p><b>Overhead view (V):</b> left-drag pan · right-drag rotate · wheel zoom · WASD move · <b>U</b> cut away the ground. <b>P</b> pause, <b>H</b> notes.</p>
       <h4>About the model</h4><p>The walkable map is compressed 20× (each 10 m tile stands for a 200 m model column) so you can cross the 6.4 km concession on foot. The reservoir is a 32 × 32 × 24 block 3-D finite-volume model (6.4 × 6.4 km, 2.4 km deep; each block 200 × 200 × 100 m) solving conservation of mass and energy with Darcy flow and buoyancy, IAPWS-IF97 saturation curves, and steam-table enthalpies. It is inspired by — but much simpler than — research simulators such as <b>Waiwera</b> and <b>AUTOUGH2</b> from the University of Auckland's Geothermal Institute.</p>`);
     $('modal-body').querySelector('.book-list').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.disabled) lesson(b.dataset.l, handbook); };

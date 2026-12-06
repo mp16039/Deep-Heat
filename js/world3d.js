@@ -394,7 +394,7 @@
   const mat = (c, o) => { const k = c + (o ? 'o' + o : ''); return MATS[k] || (MATS[k] = new THREE.MeshLambertMaterial(o ? { color: c, transparent: true, opacity: o } : { color: c })); };
   function box(g, w, h, d, x, y, z, c, o) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, o)); m.position.set(x, y + h / 2, z); g.add(m); return m; }
   function cyl(g, r1, r2, h, x, y, z, c, seg) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg || 12), mat(c)); m.position.set(x, y + h / 2, z); g.add(m); return m; }
-  const SOLID = { office: 1, separator: 1, bpunit: 1, turbine: 1, cooling: 1, binary: 1, direct: 1, substation: 1 };
+  const SOLID = { office: 1, flash2: 1, separator: 1, bpunit: 1, turbine: 1, cooling: 1, binary: 1, direct: 1, substation: 1 };
   const RIG = (t) => t.well && ['drilling', 'paused', 'casing', 'testing'].includes(t.status);
 
   // models are built in "tile units" (1 = 10 m) and scaled by S
@@ -405,23 +405,15 @@
     switch (t.type) {
       case 'office': box(g, 0.7, 0.32, 0.45, 0, 0, 0, 0xe8e2d4); box(g, 0.76, 0.04, 0.5, 0, 0.32, 0, 0x8b3a2e); for (let k = 0; k < 4; k++) box(g, 0.1, 0.1, 0.01, -0.24 + k * 0.16, 0.14, 0.226, 0x5b7fa6); box(g, 0.1, 0.2, 0.01, 0.3, 0, 0.226, 0x6b4b36); box(g, 0.012, 0.6, 0.012, -0.36, 0, 0.3, 0xcccccc); box(g, 0.14, 0.08, 0.005, -0.29, 0.5, 0.3, 0xf08c3a); box(g, 0.3, 0.12, 0.16, 0.2, 0, -0.32, 0xd8d0c0); break;
       case 'pipe': {
+        // the runs between tiles are drawn in world space (drawLinks) so they line up across slopes
         const x = c % NX, y = (c / NX) | 0;
-        const joins = (xx, yy) => { if (xx < 0 || yy < 0 || xx >= NX || yy >= NY) return false; const n2 = game.tiles[yy * NX + xx]; return n2 && !(G.plant.B[n2.type] && G.plant.B[n2.type].sensor); };
-        let any = false;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (joins(x + dx, y + dy)) {
-          any = true;
-          // the arm runs past the tile edge so it visibly meets the neighbouring building
-          const n2 = game.tiles[(y + dy) * NX + x + dx], reach = n2.type === 'pipe' ? 0.5 : 0.62;
-          const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, reach, 10), mat(0xc5ccd3));
-          p.rotation.z = dx ? Math.PI / 2 : 0; p.rotation.x = dy ? Math.PI / 2 : 0; p.position.set(dx * reach / 2, 0.16, dy * reach / 2); g.add(p);
-          box(g, 0.02, 0.16, 0.02, dx * 0.35, 0, dy * 0.35, 0x6a7178);
-          if (n2.type !== 'pipe') { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 12), mat(0x8a939c)); f.rotation.copy(p.rotation); f.position.set(dx * 0.6, 0.16, dy * 0.6); g.add(f); }
-        }
-        if (!any) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.6, 10), mat(0xc5ccd3)); p.rotation.z = Math.PI / 2; p.position.set(0, 0.16, 0); g.add(p); }
-        box(g, 0.03, 0.16, 0.03, 0, 0, 0, 0x6a7178);
+        const any = game && game.tiles && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => linkKind(t, tileAt(game, x + dx, y + dy)));
+        if (!any) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.6, 10), mat(0xc5ccd3)); p.rotation.z = Math.PI / 2; p.position.set(0, PIPE_Y, 0); g.add(p); }
+        box(g, 0.03, PIPE_Y, 0.03, 0, 0, 0, 0x6a7178); box(g, 0.1, 0.012, 0.03, 0, PIPE_Y - 0.05, 0, 0x6a7178);
         break;
       }
       case 'separator': cyl(g, 0.14, 0.14, 0.6, 0, 0.05, 0, 0xc0c7cf); cyl(g, 0.14, 0.05, 0.08, 0, 0.65, 0, 0xa8b0b8); for (const a of [0, 2.1, 4.2]) box(g, 0.02, 0.1, 0.02, Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12, 0x6a7178); box(g, 0.22, 0.04, 0.04, 0.2, 0.3, 0, 0x9aa1a8); break;
+      case 'flash2': cyl(g, 0.17, 0.17, 0.42, -0.08, 0.05, 0, 0x9fb8cc); cyl(g, 0.17, 0.06, 0.08, -0.08, 0.47, 0, 0x8aa2b6); cyl(g, 0.04, 0.04, 0.22, -0.08, 0.55, 0, 0xc5ccd3); for (const a of [0, 2.1, 4.2]) box(g, 0.02, 0.1, 0.02, -0.08 + Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14, 0x6a7178); box(g, 0.14, 0.1, 0.1, 0.24, 0, 0.1, 0x48505a); break;
       case 'bpunit': box(g, 0.75, 0.35, 0.5, 0, 0, 0, off ? 0x7d6a3a : 0xd9ad52); box(g, 0.78, 0.03, 0.53, 0, 0.35, 0, 0x8a6a2a); cyl(g, 0.05, 0.06, 0.6, 0.25, 0.35, 0, 0x9aa1a8); break;
       case 'turbine': box(g, 0.84, 0.55, 0.6, 0, 0, 0, off ? 0x7a3f33 : 0xcfd5da); box(g, 0.86, 0.03, 0.62, 0, 0.55, 0, 0x3c5a7a); for (let k = 0; k < 5; k++) box(g, 0.1, 0.18, 0.005, -0.32 + k * 0.16, 0.28, 0.302, 0x2d3640); box(g, 0.2, 0.25, 0.005, 0.3, 0, 0.302, 0x48505a); cyl(g, 0.04, 0.04, 0.3, 0.3, 0.58, 0.15, 0x9aa1a8); break;
       case 'cooling': {
@@ -437,7 +429,6 @@
       case 'chem': box(g, 0.05, 0.04, 0.04, 0, 0, 0, 0x7ee0c3); break;
       case 'seismic': for (const [dx, dz] of [[-0.25, -0.25], [0.25, -0.25], [0, 0.25]]) { cyl(g, 0.02, 0.025, 0.03, dx, 0, dz, 0xffd166); } box(g, 0.006, 0.14, 0.006, 0, 0, 0, 0xdddddd); box(g, 0.05, 0.03, 0.04, 0.04, 0, 0.04, 0x2d6cdf); break;
       default: { // wells & holes
-        if (t.well && t.status === 'ready' && t.type !== 'tg' && t.type !== 'monitor') stubs(g, t, game, c, 0.06);
         if (RIG(t)) {
           box(g, 0.7, 0.04, 0.6, 0, 0, 0, 0x555c63);
           for (let k = 0; k < 7; k++) { const w = 0.3 - k * 0.032, y = 0.04 + k * 0.32; for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(g, 0.02, 0.32, 0.02, dx * w / 2, y, dz * w / 2, 0xc94d2b); box(g, w, 0.015, w, 0, y, 0, 0xc94d2b); }
@@ -448,30 +439,97 @@
           const cc = t.type === 'prod' ? 0xe8a33d : t.type === 'inj' ? 0x3d9be8 : 0xb48cff;
           box(g, 0.34, 0.02, 0.34, 0, 0, 0, 0x8a8a8a);
           cyl(g, 0.035, 0.035, 0.18, 0, 0.02, 0, cc); for (let k = 0; k < 3; k++) cyl(g, 0.05, 0.05, 0.015, 0, 0.05 + k * 0.05, 0, 0xd0d0d0);
-          box(g, 0.2, 0.025, 0.025, 0.1, 0.12, 0, 0xc5ccd3);
+          box(g, 0.025, PIPE_Y - 0.12, 0.025, 0, 0.12, 0, 0xc5ccd3); // riser up to pipe height
           if (t.status === 'heating') box(g, 0.05, 0.05, 0.05, 0, 0.2, 0, 0xffaa00);
           if (t.shut) box(g, 0.05, 0.05, 0.05, 0, 0.2, 0, 0xff3030);
         }
       }
     }
-    if (SOLID[t.type] && t.type !== 'office' && c != null) stubs(g, t, game, c, 0.16);
     return g;
   }
-  // short pipe stubs from a building toward each neighbour it is connected to
-  function stubs(g, t, game, c, h) {
-    if (!game || !game.tiles) return;
-    const x = c % NX, y = (c / NX) | 0, r = -(t.rot || 0) * Math.PI / 2;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const xx = x + dx, yy = y + dy;
-      if (xx < 0 || yy < 0 || xx >= NX || yy >= NY) continue;
-      const n2 = game.tiles[yy * NX + xx];
-      if (!n2 || (G.plant.B[n2.type] && G.plant.B[n2.type].sensor)) continue;
-      // direction in the building's own (rotated) frame
-      const lx = dx * Math.cos(r) + dy * Math.sin(r), lz = -dx * Math.sin(r) + dy * Math.cos(r);
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 10), mat(0xc5ccd3));
-      p.rotation.z = Math.abs(lx) > 0.5 ? Math.PI / 2 : 0; p.rotation.x = Math.abs(lz) > 0.5 ? Math.PI / 2 : 0;
-      p.position.set(lx * 0.42, h, lz * 0.42); g.add(p);
+  // which links carry fluid and which only carry electricity
+  const PIPE_Y = 0.16;
+  const ELEC = { substation: 1, office: 1 };
+  const FLUIDS_TO_COOL = { turbine: 1, pipe: 1, bpunit: 1 };
+  const tileAt = (game, x, y) => (x < 0 || y < 0 || x >= NX || y >= NY) ? null : game.tiles[y * NX + x];
+  // what joins two neighbouring tiles: a steam/brine 'pipe', an electric 'cable', or nothing
+  function linkKind(a, b) {
+    const skip = (t) => !t || (G.plant.B[t.type] && G.plant.B[t.type].sensor) || t.type === 'tg' || t.type === 'monitor' || RIG(t) || (t.well && t.status !== 'ready' && t.status !== 'heating');
+    if (skip(a) || skip(b)) return null;
+    if (ELEC[a.type] || ELEC[b.type]) return a.type === 'office' && b.well || b.type === 'office' && a.well ? null : 'cable';
+    if ((a.type === 'cooling' && !FLUIDS_TO_COOL[b.type]) || (b.type === 'cooling' && !FLUIDS_TO_COOL[a.type])) return null;
+    return 'pipe';
+  }
+  const UP = new THREE.Vector3(0, 1, 0);
+  function rod(group, a, b, r, color, c, seg) {
+    const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+    if (len < 1e-3) return null;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg || 10), mat(color));
+    m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UP, d.normalize());
+    m.userData.c = c; m.castShadow = true; group.add(m);
+    return m;
+  }
+  // where a power line attaches to a tile: the substation's gantry, a bushing on a building's
+  // roof edge, or (for a pipe rack or anything without one) its own small pole
+  const BUSH = { turbine: 0.58, bpunit: 0.38, binary: 0.35, office: 0.38, direct: 0.34, cooling: 0.34, separator: 0.5, flash2: 0.5 };
+  function cableEnd(grp, t, x, y, dx, dy, cpick) {
+    const cx = (x + 0.5) * S, cz = (y + 0.5) * S, gy = tileY(x, y);
+    if (t.type === 'substation') { // gantry crossbar at local (0.25, 0.95, 0), turned with the building
+      const r = (t.rot || 0) * Math.PI / 2;
+      return new THREE.Vector3(cx + 0.25 * Math.cos(r) * S, gy + 0.95 * S, cz - 0.25 * Math.sin(r) * S);
     }
+    const h = BUSH[t.type];
+    if (h) {
+      const p = new THREE.Vector3(cx + dx * 0.4 * S, gy + h * S, cz + dy * 0.4 * S);
+      rod(grp, p.clone().setY(p.y - 0.06 * S), p.clone().setY(p.y + 0.04 * S), 0.02 * S, 0xd9c08a, cpick, 8); // insulator
+      return p.setY(p.y + 0.04 * S);
+    }
+    const p = new THREE.Vector3(cx + dx * 0.3 * S, 0, cz + dy * 0.3 * S);
+    p.y = heightAt(p.x, p.z) + 0.5 * S;
+    rod(grp, new THREE.Vector3(p.x, p.y - 0.5 * S - 0.2, p.z), p.clone().setY(p.y + 0.03 * S), 0.012 * S, 0x7a5a3a, cpick, 6);
+    return p;
+  }
+  // every pipe joins tile centre to tile centre at rack height above each tile, so neighbouring
+  // runs always meet (on a slope the run tilts with the ground instead of stepping)
+  function drawLinks(game) {
+    const grp = new THREE.Group();
+    const centre = (x, y, h) => new THREE.Vector3((x + 0.5) * S, tileY(x, y) + h * S, (y + 0.5) * S);
+    for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+      const a = tileAt(game, x, y); if (!a) continue;
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const b = tileAt(game, x + dx, y + dy), kind = linkKind(a, b);
+        if (!kind) continue;
+        const ca = y * NX + x, cb = (y + dy) * NX + x + dx, cpick = a.type === 'pipe' ? ca : b.type === 'pipe' ? cb : ca;
+        if (kind === 'cable') {
+          // the line runs from a bushing on the generator (or building) to the top of the
+          // substation's gantry, resting on a pole half-way, so both ends are attached
+          const A = cableEnd(grp, a, x, y, dx, dy, cpick), B2 = cableEnd(grp, b, x + dx, y + dy, -dx, -dy, cpick);
+          const mid = new THREE.Vector3().addVectors(A, B2).multiplyScalar(0.5);
+          for (const off of [-0.06, 0.06]) { // two conductors
+            const o = new THREE.Vector3(dy * off * S, 0, dx * off * S);
+            rod(grp, A.clone().add(o), mid.clone().add(o), 0.008 * S, 0x23272d, cpick, 5);
+            rod(grp, mid.clone().add(o), B2.clone().add(o), 0.008 * S, 0x23272d, cpick, 5);
+          }
+          rod(grp, new THREE.Vector3(mid.x, heightAt(mid.x, mid.z) - 0.2, mid.z), new THREE.Vector3(mid.x, mid.y + 0.06 * S, mid.z), 0.014 * S, 0x7a5a3a, cpick, 6);
+          rod(grp, new THREE.Vector3(mid.x - dy * 1.0, mid.y - 0.01 * S, mid.z - dx * 1.0), new THREE.Vector3(mid.x + dy * 1.0, mid.y - 0.01 * S, mid.z + dx * 1.0), 0.01 * S, 0x7a5a3a, cpick, 5); // crossarm the line rests on
+          continue;
+        }
+        const A = centre(x, y, PIPE_Y), B2 = centre(x + dx, y + dy, PIPE_Y);
+        const p = rod(grp, A, B2, 0.045 * S, 0xc5ccd3, cpick);
+        // flanges where the pipe enters a building or a wellhead
+        const dir = new THREE.Vector3().subVectors(B2, A).normalize();
+        for (const [t, from, sgn] of [[a, A, 1], [b, B2, -1]]) {
+          if (t.type === 'pipe') continue;
+          const at = from.clone().addScaledVector(dir, sgn * (t.well ? 0.2 : 0.44) * S);
+          rod(grp, at.clone().addScaledVector(dir, -0.015 * S), at.clone().addScaledVector(dir, 0.015 * S), 0.07 * S, 0x8a939c, cpick, 12);
+        }
+        // a support where the run crosses the tile boundary
+        const mid = new THREE.Vector3().addVectors(A, B2).multiplyScalar(0.5);
+        rod(grp, new THREE.Vector3(mid.x, heightAt(mid.x, mid.z) - 0.2, mid.z), new THREE.Vector3(mid.x, mid.y - 0.4, mid.z), 0.015 * S, 0x6a7178, cpick, 6);
+        if (p) p.receiveShadow = true;
+      }
+    }
+    return grp;
   }
   W3.makeBuilding = makeBuilding;
 
@@ -528,7 +586,7 @@
       const g = makeBuilding(t, game, c);
       g.scale.setScalar(S);
       g.position.set((x + 0.5) * S, tileY(x, y), (y + 0.5) * S);
-      g.rotation.y = (t.rot || 0) * Math.PI / 2;
+      g.rotation.y = t.type === 'pipe' ? 0 : (t.rot || 0) * Math.PI / 2;
       g.userData.c = c; g.userData.id = t.id;
       g.traverse((o) => { o.userData.c = c; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       buildGroup.add(g);
@@ -547,6 +605,7 @@
         }
       }
     });
+    buildGroup.add(drawLinks(game)); // pipes and cables between tiles
     // hot springs: water in the pools
     while (poolGroup.children.length) poolGroup.remove(poolGroup.children[0]);
     for (const sp of game.springs) {
@@ -609,14 +668,70 @@
   const holoMat = { ok: new THREE.MeshBasicMaterial({ color: 0x45e0ff, transparent: true, opacity: 0.35, depthWrite: false }), bad: new THREE.MeshBasicMaterial({ color: 0xff4a4a, transparent: true, opacity: 0.35, depthWrite: false }) };
   const holoLine = { ok: new THREE.LineBasicMaterial({ color: 0x9ff3ff, transparent: true, opacity: 0.8 }), bad: new THREE.LineBasicMaterial({ color: 0xff9a9a, transparent: true, opacity: 0.8 }) };
   let ghostKey = '';
+  // ---- overhead-view cursor: says plainly whether you're pointing at the surface or a block
+  // underground, with a line up to the surface and the depth; plus a "YOU" marker.
+  function labelSprite(w) {
+    const cv = document.createElement('canvas'); cv.width = w || 512; cv.height = 64;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true, sizeAttenuation: false }));
+    sp.center.set(0, 0.5); sp.renderOrder = 40; sp.userData = { cv, txt: '' };
+    return sp;
+  }
+  function setLabel(sp, txt, bg, fg) {
+    if (sp.userData.txt === txt) return;
+    sp.userData.txt = txt;
+    const cv = sp.userData.cv, x = cv.getContext('2d');
+    x.clearRect(0, 0, cv.width, cv.height);
+    x.font = 'bold 30px system-ui, sans-serif';
+    const w = Math.min(cv.width - 4, x.measureText(txt).width + 26);
+    x.fillStyle = bg; x.fillRect(2, 6, w, 52); x.fillStyle = fg; x.textBaseline = 'middle'; x.fillText(txt, 15, 33);
+    sp.material.map.needsUpdate = true;
+  }
+  let curLine, curLabel, youGroup, youLabel, youLine;
+  function ensureCursor() {
+    if (curLine) return;
+    curLine = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1, 6), new THREE.MeshBasicMaterial({ color: 0x5fe1ff, depthTest: false, transparent: true, opacity: 0.85 }));
+    curLine.renderOrder = 16; scene.add(curLine);
+    curLabel = labelSprite(); curLabel.scale.set(0.36, 0.045, 1); scene.add(curLabel);
+    youGroup = new THREE.Group(); scene.add(youGroup);
+    youLine = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.55 }));
+    youLine.renderOrder = 16; youGroup.add(youLine);
+    youLabel = labelSprite(256); youLabel.scale.set(0.12, 0.03, 1); youGroup.add(youLabel);
+    setLabel(youLabel, '📍 YOU', '#ffffff', '#0d1117');
+  }
+  function hideCursorMarks() { if (curLine) { curLine.visible = false; curLabel.visible = false; } }
+  function cursorMarks(hit, game) {
+    ensureCursor();
+    const under = game.sub.on, X = (hit.x + 0.5) * S, Z = (hit.y + 0.5) * S;
+    if (hit.kind === 'cell') {
+      const yc = -(hit.z + 0.5) * VZ;
+      curLine.visible = true; curLine.scale.set(1, -yc, 1); curLine.position.set(X, yc / 2, Z);
+      curLabel.visible = true; curLabel.position.set(X + S * 0.7, yc, Z);
+      setLabel(curLabel, `⛏ Underground block · ${hit.z * R.DZ}–${(hit.z + 1) * R.DZ} m deep`, 'rgba(10,40,55,.9)', '#9ff0ff');
+    } else {
+      curLine.visible = false;
+      curLabel.visible = true; curLabel.position.set(X + S * 0.7, (under ? 0 : tileY(hit.x, hit.y)) + 2, Z);
+      setLabel(curLabel, '▦ Ground surface', 'rgba(40,40,20,.9)', '#ffe9a0');
+    }
+  }
+  function updateYou(game, under) {
+    ensureCursor();
+    youGroup.visible = W3.mode === 'survey';
+    if (!youGroup.visible) return;
+    const top = under ? 0 : player.y, bottom = under ? -NZ * VZ : player.y;
+    const hLine = (top + 40) - bottom;
+    youLine.visible = true; youLine.scale.set(1, hLine, 1); youLine.position.set(player.x, bottom + hLine / 2, player.z);
+    youLabel.position.set(player.x + 1.5, top + 40, player.z);
+  }
+
   function placeBox(o, x, y, z, sx, sy, sz) { o.scale.set(sx, sy, sz); o.position.set(x, y, z); }
   W3.setHover = function (hit, ghostType, ok, game, rot) {
     W3.drillLine.visible = false;
-    if (!hit) { hoverBox.visible = false; if (ghost) { scene.remove(ghost); ghost = null; ghostKey = ''; } return; }
+    if (!hit) { hideCursorMarks(); hoverBox.visible = false; if (ghost) { scene.remove(ghost); ghost = null; ghostKey = ''; } return; }
     hoverBox.visible = true;
     hoverBox.material.color.set(ghostType ? (ok ? 0x7CFC8A : 0xff5a5a) : 0xffffff);
     if (hit.kind === 'cell') placeBox(hoverBox, (hit.x + 0.5) * S, -(hit.z + 0.5) * VZ, (hit.y + 0.5) * S, S, VZ, S);
     else placeBox(hoverBox, (hit.x + 0.5) * S, tileY(hit.x, hit.y) + 0.2, (hit.y + 0.5) * S, S, 0.4, S);
+    if (W3.mode === 'survey') cursorMarks(hit, game); else hideCursorMarks();
     const key = ghostType && hit.kind === 'tile' ? `${ghostType}:${hit.x}:${hit.y}:${ok}:${rot || 0}` : '';
     if (key === ghostKey) return;
     ghostKey = key;
@@ -627,7 +742,7 @@
     const lines = [];
     ghost.traverse((o) => { if (o.isMesh) { o.material = ok ? holoMat.ok : holoMat.bad; lines.push(o); } });
     for (const o of lines) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry), ok ? holoLine.ok : holoLine.bad); e.position.copy(o.position); e.rotation.copy(o.rotation); ghost.add(e); }
-    ghost.scale.setScalar(S); ghost.rotation.y = (rot || 0) * Math.PI / 2;
+    ghost.scale.setScalar(S); ghost.rotation.y = ghostType === 'pipe' ? 0 : (rot || 0) * Math.PI / 2;
     ghost.position.set((hit.x + 0.5) * S, tileY(hit.x, hit.y), (hit.y + 0.5) * S);
     scene.add(ghost);
   };
@@ -726,9 +841,9 @@
     }
     return null;
   }
-  function pickRay(game, maxT) {
+  function pickRay(game, maxT, surfaceOnly) {
     const SB = game.sub;
-    if (SB.on && W3.mode === 'survey') {
+    if (SB.on && W3.mode === 'survey' && !surfaceOnly) {
       const targets = [];
       for (const k of ['x', 'y', 'z']) if (slices[k].mesh.visible) targets.push(slices[k].mesh);
       targets.push(wellGroup);
@@ -758,11 +873,11 @@
     if (x < 0 || y < 0 || x >= NX || y >= NY) return { kind: 'outside', dist: tg };
     return { kind: 'tile', x, y, dist: tg };
   }
-  W3.pick = function (cx, cy, game) {
+  W3.pick = function (cx, cy, game, surfaceOnly) {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const h = pickRay(game, 4000);
+    const h = pickRay(game, 4000, surfaceOnly);
     return h && h.kind !== 'outside' ? h : null;
   };
   W3.pickCenter = function (game, reach) {
@@ -793,8 +908,10 @@
   };
   W3.placePlayer = (x, z, yaw) => { player.x = x; player.z = z; player.y = heightAt(x, z); player.vy = 0; if (yaw != null) player.yaw = yaw; };
 
+  const inside = (b, x, z) => x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4;
   function blocked(x, z) {
-    for (const b of solids) if (x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4) return true;
+    // a building that went up around you lets you walk out; once you're clear it is solid again
+    for (const b of solids) if (inside(b, x, z) && !inside(b, player.x, player.z)) return true;
     return false;
   }
   // input: {f, s, run, jump}
@@ -918,6 +1035,7 @@
     }
     // engineer avatar, visible from the survey camera
     avatar.visible = W3.mode === 'survey' && !under;
+    updateYou(game, under);
     avatar.position.set(player.x, player.y, player.z);
     avatar.rotation.y = player.yaw + Math.PI;
     renderer.render(scene, camera);

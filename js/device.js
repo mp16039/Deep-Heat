@@ -243,7 +243,7 @@
     if (heat > 0) {
       ctx.strokeStyle = '#e76624'; ctx.lineWidth = 2.2; ctx.beginPath();
       for (let z = 0; z <= w.bottom; z++) {
-        const e = log.find((q) => q.z === z), Tf = m.T[R.idx(w.x, w.y, z)];
+        const e = log.find((q) => q.z === z), Tf = w.stableT ? w.stableT[z] : m.T[R.idx(w.x, w.y, z)];
         const T0 = e && e.tmud != null ? e.tmud : 40;
         const T = T0 + (Tf - T0) * heat;
         z ? ctx.lineTo(tx(T), Y((z + 0.5) * 100)) : ctx.moveTo(tx(T), Y((z + 0.5) * 100));
@@ -280,7 +280,7 @@
     $('dv-legend').innerHTML = G.ui.legendScale(st.prop);
   }
 
-  const TABS = [['map', '🗺 Map'], ['section', '⛰ Section'], ['wells', '🛢️ Wells'], ['plant', '⚙ Plant'], ['grid', '📊 Grid'], ['notes', '📘 Notes']];
+  const TABS = [['map', '🗺 Map'], ['section', '⛰ Section'], ['wells', '🛢️ Wells'], ['plant', '⚙ Plant'], ['inside', '🔬 Inside the plant'], ['grid', '📊 Grid'], ['notes', '📘 Notes']];
   function render() {
     const g = game(), el = $('device-body');
     $('device-tabs').innerHTML = TABS.map(([k, v]) => `<button data-tab="${k}" class="${st.tab === k ? 'on' : ''}">${v}</button>`).join('');
@@ -333,6 +333,8 @@
     } else if (st.tab === 'grid') {
       el.innerHTML = '<div class="tabs"><button data-tab="grid">⚡ Grid & energy sources</button><button data-tab="field">🌋 Your field</button></div><div id="dash-body"></div>';
       G.ui.drawDashIn(el);
+    } else if (st.tab === 'inside') {
+      G.explorer.render(el);
     } else if (st.tab === 'notes') {
       el.innerHTML = '<p>Your engineering handbook opens over the tablet.</p>'; G.ui.handbook();
     }

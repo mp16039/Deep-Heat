@@ -1,8 +1,14 @@
-# Deep Heat — a 3-D geothermal engineering sandbox
+# Deep Heat: The Geothermal Engineering Sandbox Game
 
 Students play an on-site geothermal engineer. They place sensors to "see" an
 invisible reservoir, drill wells, build a power station block by block, and sell
 electricity into a grid alongside hydro, wind, solar and gas.
+
+![Two stations seen from the overhead view: a double-flash station (wells, separator, LP flash vessel, turbine hall, cooling tower, substation, pipeline to two injection wells) and a small binary station on the left](docs/img/station-overview.jpg)
+
+| First person | Underground cut-away |
+|---|---|
+| ![Walking up to the station in first person](docs/img/first-person.jpg) | ![The cut-away view with true temperatures and the depth cursor](docs/img/underground.jpg) |
 
 ## Running it
 
@@ -33,7 +39,7 @@ in `index.html`.)
 | Action | Input |
 |---|---|
 | Walk / run / jump | WASD / Shift / Space |
-| Pick a tool | Mouse wheel, ← / → or [ ] to cycle; 1–0 and Shift+1–9 to jump straight to one |
+| Pick a tool | 1–0 pick a slot; **tap Shift** or **↑ / ↓** to flip between the two pages of 10 tools; mouse wheel, ← / → or [ ] cycle through all of them |
 | Use tool at the crosshair | Left-click (reach ≈ 90 m) |
 | Rotate building | R or right-click |
 | Inspect whatever you're aiming at | E |
@@ -43,7 +49,12 @@ in `index.html`.)
 | Stop / start the clock | P |
 | Notes | H |
 
+**The hotbar** shows 10 slots at a time, so nothing ever needs scrolling. Page 1 holds the computer, survey and drilling tools and pipes. Page 2 holds the plant buildings, flags and demolish. The **1/2 ⇧** box on its left shows the page. Flipping keeps you on the same slot number, so 3 on page 1 becomes 3 on page 2. (Shift held down while walking is still run.) Arrow ↑ / ↓ no longer walk in first person; use W / S.
+
 **Overhead view (V)**: left-drag pans, right-drag orbits, the wheel zooms, and U cuts away the ground.
+- **Where am I pointing?** A label follows the cursor. "▦ Ground surface" means you are on a surface tile. "⛏ Underground block · 800–900 m" means you are on a block inside the cut-away, and a cyan line runs from it up to the surface above it.
+- **Building tools only aim at the surface.** With a building, pipe, MT, seismic, sample or demolish tool, the cursor ignores the underground slices and picks the ground tile, so you can't place a building "inside" the reservoir by accident.
+- **📍 YOU** marks your character with a white pole. In the cut-away it runs the full depth, so you can see which column you are standing over.
 
 **Time**:
 - **▶ Normal** speed (the default) makes one in-game day last 20 real minutes, like Minecraft. The sky follows the game clock: dawn, dusk and night.
@@ -73,6 +84,12 @@ You never pick a target depth. You set up a rig and drill step by step, deciding
 
 Rig mobilisation and day rates are charged as you go.
 
+![The Wells tab while drilling: cuttings, mud-return temperatures and mud losses, with the rig paused for a decision](docs/img/wells-tab.jpg)
+
+Field Notes → **Good drilling habits** compares two logs from the same field. One well has its casing shoe just below the clay cap. The other was cased straight through its feed zones and won't flow.
+
+![The Good drilling habits note with two example well logs](docs/img/habits-note.jpg)
+
 ## What is simulated
 
 - **Reservoir** (`js/reservoir.js`): 32×32×24 finite-volume grid (6.4 × 6.4 × 2.4 km),
@@ -83,8 +100,9 @@ Rig mobilisation and day rates are charged as you go.
 - **Thermodynamics** (`js/thermo.js`): IAPWS-IF97 saturation curve, steam tables,
   flash separation, isentropic turbine work.
 - **Wells & plant** (`js/plant.js`): productivity index, wellbore flashing,
-  separators, back-pressure / condensing turbines, binary (ORC), direct use,
-  reinjection, parasitic load, CO₂.
+  separators, double flash, back-pressure / condensing turbines, binary (ORC),
+  direct use, reinjection, parasitic load, CO₂, silica saturation (Fournier's
+  amorphous-silica solubility).
 - **Sensors** (`js/sensors.js`): MT resistivity, temperature-gradient holes,
   spring geochemistry (silica & Na/K geothermometers), microseismic arrays,
   monitoring wells; an inverse-distance "interpreted model" from your data.
@@ -98,6 +116,33 @@ Buildings work together when they touch side by side (north, south, east or west
 - **Pipes are laid for you.** When you place a building, or a well finishes, the game lays the shortest run of pipes (up to 14 tiles) to the nearest part of your plant. While you aim, a cyan preview shows the route and the cost. You can turn this off in the pause menu.
 - **⚠ signs** float over anything that is still missing a link. Aim at it, or Inspect it, to see what it needs. A lone building also gets a "🔗 Pipe it to the nearest plant" button.
 - **The order.** Production well → separator → turbine → substation. A cooling tower is optional and doubles a turbine's output. Brine goes from the separator to a binary unit and direct use, then down the injection wells. The Plant tab and the mission examples show this as a diagram.
+- **Pipes follow the ground smoothly.** Every pipe runs from tile centre to tile centre at the same height above the ground, with a support where it crosses a tile edge. Neighbouring runs always meet, and on a slope the pipe tilts with the ground instead of stepping up.
+- **Pipes vs cables.** Steam and brine travel in pipes at a common height, with flanges where they meet. A substation (and the site office) only needs electricity, so links to it are a power line, not a pipe. The line runs from an insulator on the generator's roof edge, rests on a wooden pole half-way, and ends on the substation's gantry, so both ends are attached. A cooling tower only connects to turbines, binary units and pipes.
+- **Placing a building on yourself** is fine: you can walk out of it, and once you're outside it is solid again.
+- **♨️ LP flash vessel (double flash).** Put it next to a separator. It flashes the hot brine a second time at a lower pressure (Plant tab → "LP flash pressure"). The extra steam fills any spare turbine capacity. The brine leaves cooler and more concentrated, so watch the **silica saturation index**: above about 1.1, amorphous silica starts to scale pipes and injection wells.
+
+### Your stations
+
+You don't have to build every unit type, and you can build as many stations as you like. Every group of units joined by touching or by pipes is one **station**. Computer → **⚙ Plant → Your stations** gives each one a card:
+- **Layout from above**: the real tiles, with pipes as solid lines and electric cables dashed.
+- **What flows where**: a process diagram built from what is actually in that station (×2 means two of that unit), with its own numbers: kg/s from the wells, steam to the turbines, MW to the substation, brine to binary, direct use and injection. A missing must-have unit is drawn as a red dashed box.
+- Its net MW, any warning (dumped brine, silica, missing link), and a **📍 Show me** button that jumps the overhead camera there.
+
+![The Your stations section: a double-flash station and a binary station, each with its layout and process diagram](docs/img/stations.jpg)
+
+### 🔬 Inside the plant
+
+A tab on the field computer opens animated cut-aways of each unit. The animation sits on the left. The right side has only the sliders that matter for that page (they change your real plant's settings), the numbers, and a chart of net MW per 100 kg/s against separator pressure, marking the best pressure and yours. The explanation runs underneath.
+
+- **Separator**: how much of the fluid flashes, and the trade-off between more steam and better-quality steam.
+- **Double flash**: HP separator → LP flash vessel, extra steam vs silica.
+- **Turbine & condenser**: blade rows and generator, with a condensing (near-vacuum) vs back-pressure toggle.
+- **Binary (ORC)**: the closed pentane loop, and what the brine outlet temperature costs in silica.
+- **Which technology?**: temperature bands and a comparison for your reservoir, with real examples.
+
+| Double flash | Turbine & condenser | Binary (ORC) |
+|---|---|---|
+| ![Double flash cut-away](docs/img/inside-double-flash.jpg) | ![Turbine and condenser cut-away](docs/img/inside-turbine.jpg) | ![Binary ORC loop](docs/img/inside-binary.jpg) |
 
 ## Campaign
 

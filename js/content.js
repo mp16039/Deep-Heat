@@ -59,7 +59,7 @@
 <li><b>Circulation losses</b> — when the mud suddenly disappears into the rock, you have hit open fractures: a <b>feed zone</b>. A <i>total loss</i> is great news for a producer. The standing water level then tells you the reservoir pressure.</li>
 <li><b>Mud temperatures</b> are much cooler than the rock (the mud cools the hole). The true temperature appears only after the well <b>heats up</b> for a week or two.</li>
 <li><b>Injection test</b> — pump water in and measure the injectivity (kg/s per bar). Good wells take more than ~2.</li></ul>
-<p>Every rig-day costs money, so stop when you have enough hot, permeable open hole. Watch it all live on your tablet: <b>Tab → Wells</b>.</p>`,
+<p>Every rig-day costs money, so stop when you have enough hot, permeable open hole. Watch it all live on your computer: <b>Tab → Wells</b>. <b>Good drilling habits</b> in your notes has two example logs.</p>`,
     },
     drilling: {
       title: 'Drilling a deep well',
@@ -139,7 +139,7 @@
     { id: 'm8', title: 'Give it back', goal: 'Drill an injection well (connected to the network) and reinject at least 80% of your brine.', lesson: 'reinject', reward: 5e6,
       unlock: ['binary'], check: (g) => g.plantOut && g.plantOut.brine > 5 && g.plantOut.injected >= 0.8 * g.plantOut.brine },
     { id: 'm9', title: 'Squeeze the brine', goal: 'Build a binary (ORC) unit to generate power from the hot separated brine.', lesson: 'binary', reward: 5e6,
-      unlock: ['direct'], check: (g) => g.tiles.some((t) => t && t.type === 'binary') && g.plantOut && g.plantOut.netMW > 0 },
+      unlock: ['direct', 'flash2'], check: (g) => g.tiles.some((t) => t && t.type === 'binary') && g.plantOut && g.plantOut.netMW > 0 },
     { id: 'm10', title: 'Cascade use', goal: 'Build a greenhouse & timber kiln to use leftover heat directly.', lesson: 'direct', reward: 3e6,
       unlock: ['bigbore', 'stimulate', 'pump'], check: (g) => g.plantOut && g.plantOut.heatMW > 1 },
     { id: 'm11', title: 'The 50 MW club', goal: 'Reach 50 MW net export. Then open the 📊 Dashboard and compare capacity factors.', lesson: 'baseload', reward: 10e6,
@@ -168,6 +168,7 @@
       real: 'Shallow gradient holes measure how fast temperature rises with depth. A steep gradient means heat is close. They cost a small fraction of a deep well, so companies drill several before risking millions on a deep one.',
     },
     m5: {
+      more: 'habits',
       steps: ['Pick the spot where your interpreted model is hottest under the clay cap.', 'Select 🛢️ Production well rig, aim and click, then confirm the rig set-up.', 'Open the Wells tab. Drill in steps. Watch the cuttings (epidote = above 240 °C) and the mud losses (permeable feed zones).', 'Below the clay cap, Run casing. Drill on into the reservoir, run an Injection test, then Stop & complete.', 'Wait for heat-up (about 10 days — ⏩ +7 days helps). The well needs a feed above 220 °C.'],
       tip: 'Don\'t leave the speed on 1 day/s while drilling: the rig costs about $95k a day whether you are watching or not. Use the ⏩ buttons instead.',
       real: 'Real production wells are 1–3 km deep and cost several million US dollars each, and many are drilled at an angle to cross steep faults. Engineers decide where to set casing and where to stop from cuttings, mud losses and temperatures, just like here. Afterwards they run pressure–temperature surveys while the well heats up. Industry studies find that only around half to two-thirds of the first wells in a new field are commercially successful.',
@@ -209,6 +210,43 @@
     },
   };
 
+  // ---- Example well logs used to illustrate good (and bad) drilling decisions
+  const L = (z, rock, tmud, loss) => ({ z, rock, tmud, loss });
+  const EXAMPLE_WELLS = {
+    good: {
+      status: 'ready', depthM: 1100, bottom: 10, casing: 5,
+      log: [L(0, 0, 28, 0), L(1, 0, 35, 12), L(2, 1, 48, 0), L(3, 1, 58, 0), L(4, 1, 66, 0), L(5, 2, 80, 0), L(6, 2, 92, 25), L(7, 3, null, 80), L(8, 3, null, 85), L(9, 3, 104, 35), L(10, 2, 108, 0)],
+      stableT: [22, 55, 105, 150, 188, 214, 236, 252, 259, 263, 266],
+    },
+    deep: {
+      status: 'ready', depthM: 1300, bottom: 12, casing: 9,
+      log: [L(0, 0, 28, 0), L(1, 0, 35, 12), L(2, 1, 48, 0), L(3, 1, 58, 0), L(4, 1, 66, 0), L(5, 2, 80, 0), L(6, 2, 92, 25), L(7, 3, null, 80), L(8, 3, null, 85), L(9, 3, 104, 35), L(10, 4, 110, 0), L(11, 4, 112, 0), L(12, 4, 113, 0)],
+      stableT: [22, 55, 105, 150, 188, 214, 236, 252, 259, 263, 266, 268, 270],
+    },
+  };
+
+  LESSONS.habits = {
+    title: 'Good drilling habits (with example logs)',
+    body: `<p>Two drilling logs from the same field. <b>Left track</b>: rock from the cuttings. <b>Middle</b>: temperature. Brown dots are mud returns while drilling, the orange line is the true temperature after heat-up, and the dashed blue line is the boiling point for depth. <b>Right</b>: mud losses (red = total loss = open fractures).</p>
+<div class="logpair">
+  <figure><canvas data-welllog="good" width="420" height="440"></canvas>
+  <figcaption><b class="good-t">✓ Good well</b>: casing shoe at 600 m, just below the clay cap. The open hole crosses the total-loss zone at 700–900 m, so hot fluid can flow in. Drilling stopped at 1,100 m once the well was hot and permeable.</figcaption></figure>
+  <figure><canvas data-welllog="deep" width="420" height="440"></canvas>
+  <figcaption><b class="bad-t">✗ Expensive mistake</b>: casing run to 1,000 m, straight <i>through</i> the feed zone. The steel and cement sealed off the fractures, and the open hole below is tight greywacke. The well is hot, but it won't flow.</figcaption></figure>
+</div>
+<h4>Habits that pay</h4>
+<ol>
+<li><b>Read the cuttings.</b> Smectite clay means you're still in the cap (under about 200 °C). Illite and chlorite mean it's getting hot. <b>Epidote</b> means above about 240 °C.</li>
+<li><b>Case below the cap, above the feeds.</b> Run production casing once you're through the clay cap into reservoir rock, before you drill far into the loss zones.</li>
+<li><b>Losses are good news</b> in a production well. Partial losses mean some permeability; a <b>total loss</b> means a feed zone. Drill a little further to collect more feeds, then stop.</li>
+<li><b>Don't trust mud temperatures.</b> The mud cools the hole. The true temperature shows only after heat-up, and the orange line is often 100–150 °C hotter than the brown dots.</li>
+<li><b>Test before you finish.</b> An injection test tells you how permeable the open hole is (above about 2 kg/s/bar is good).</li>
+<li><b>Watch the meter.</b> A rig costs about $95,000 a day. Use <b>⏩ +1 day</b> instead of leaving the game on fast-forward, and stop drilling once the well is good enough.</li>
+</ol>
+<p><img class="note-shot" src="docs/img/wells-tab.jpg" alt="The Wells tab on the field computer while drilling" onerror="this.remove()"></p>
+<p class="fine">Real engineers follow the same logic. Real wells also have several casing strings and are often drilled at an angle to cross faults.</p>`,
+  };
+
   LESSONS.reallife = {
     title: 'The game vs real life',
     body: `<p>The physics in Deep Heat is real, but some things are simplified so you can play it in a lesson:</p>
@@ -223,5 +261,5 @@
 <p>What stays true: you cannot see underground, every measurement costs money, data from many methods are combined into a <b>conceptual model</b>, and production has to be balanced against what the reservoir can sustain.</p>`,
   };
 
-  G.content = { LESSONS, MISSIONS, EXAMPLES };
+  G.content = { LESSONS, MISSIONS, EXAMPLES, EXAMPLE_WELLS };
 })();

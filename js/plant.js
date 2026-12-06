@@ -20,6 +20,7 @@
     chem:      { name: 'Spring geochemistry sampler', cost: 40e3, tall: 1, color: '#7ee0c3', sensor: true, desc: 'Sample a hot spring. Dissolved silica and the Na/K ratio are "geothermometers" that estimate how hot the water was deep underground.' },
     seismic:   { name: 'Microseismic array', cost: 700e3, tall: 1, color: '#ffd166', sensor: true, desc: 'A network of sensitive seismometers. Tiny earthquakes happen where fluid moves through fractures, so they light up permeable faults in 3-D.' },
     separator: { name: 'Separator', cost: 3.5e6, tall: 1, cap: 450, color: '#c0c7cf', desc: 'A cyclone vessel that splits the two-phase well fluid into steam (to turbines) and hot brine (water). Capacity 450 kg/s.' },
+    flash2:    { name: 'LP flash vessel (double flash)', cost: 5e6, tall: 1, cap: 400, color: '#9fb8cc', desc: 'An upgrade: separated brine is flashed again at a lower pressure to make extra low-pressure steam for your turbines (a "double-flash" plant). Only helps if your turbines have spare capacity. Handles 400 kg/s of brine.' },
     bpunit:    { name: 'Back-pressure turbine (5 MW)', cost: 9e6, tall: 2, cap: 5, color: '#e0b04a', desc: 'A simple turbine that exhausts steam straight to the air. Cheap and quick to install — often the first unit on a new field — but it wastes a lot of energy.' },
     turbine:   { name: 'Steam turbine hall (25 MW)', cost: 42e6, tall: 2, cap: 25, color: '#d0563b', desc: 'A large turbine-generator. With a condenser and cooling tower it exhausts into a vacuum, doubling the power from each kg of steam.' },
     cooling:   { name: 'Condenser & cooling tower', cost: 11e6, tall: 3, cap: 50, color: '#b8c2cc', desc: 'Condenses turbine exhaust at ~0.1 bar (45 °C). Lets up to 50 MW of steam turbines run in condensing mode.' },
@@ -94,7 +95,7 @@
     const wCond = TH.turbineWork(flashT, 45, 0.84) * 0.97;
     const wBP = TH.turbineWork(flashT, 100, 0.80) * 0.97;
     for (const net of networks(tiles)) {
-      const n = { prod: [], inj: [], sep: 0, bp: 0, turb: 0, cool: 0, bin: 0, direct: 0, sub: 0, office: false };
+      const n = { prod: [], inj: [], sep: 0, flash2: 0, bp: 0, turb: 0, cool: 0, bin: 0, direct: 0, sub: 0, office: false };
       for (const x of net.tiles) {
         const t = tiles[x];
         const online = !(t.outage > 0);
@@ -102,6 +103,7 @@
           case 'prod': if (t.status === 'ready' && !t.shut) n.prod.push(t); break;
           case 'inj': if (t.status === 'ready' && !t.shut) n.inj.push(t); break;
           case 'separator': n.sep += B.separator.cap; break;
+          case 'flash2': n.flash2 += B.flash2.cap; break;
           case 'bpunit': if (online) n.bp += B.bpunit.cap; break;
           case 'turbine': if (online) n.turb += B.turbine.cap; break;
           case 'cooling': n.cool += B.cooling.cap; break;
@@ -129,6 +131,11 @@
       const fl = TH.flash(hMix, Psep);
       const hasSep = n.sep > 0;
       const canExport = n.sub > 0;
+      // optional second (low-pressure) flash of the separated brine
+      const P2 = Math.max(0.3e5, Math.min((S.psep2 || 2) * 1e5, Psep - 0.5e5));
+      const fl2 = hasSep && n.flash2 > 0 ? TH.flash(TH.hf(fl.Ts), P2) : null;
+      const wCond2 = fl2 ? TH.turbineWork(fl2.Ts, 45, 0.84) * 0.97 : 0;
+      const wBP2 = fl2 && fl2.Ts > 105 ? TH.turbineWork(fl2.Ts, 100, 0.80) * 0.97 : 0;
 
       // 2. how much fluid can the plant actually use? (throttle wells to match)
       const condMW = Math.min(n.turb, n.cool);
@@ -145,7 +152,9 @@
       let use = 0;
       if (!canExport) use = 0;
       else if (hasSep) {
-        const steamAvail = qMax * fl.x;
+        // LP steam counts too (weighted by how much less work each kg of it does)
+        const lpPerKg = fl2 ? (1 - fl.x) * fl2.x * (wCond2 / wCond) : 0;
+        const steamAvail = qMax * (fl.x + lpPerKg);
         let f = steamAvail > 0 ? Math.min(1, steamNeed / steamAvail) : 0;
         // if binary capacity exists, it may want more brine
         if (n.bin > 0) {
@@ -178,6 +187,17 @@
         MW += (sCond * wCond + sBP * wBP) / 1e6;
         out.co2 += (sCond + sBP) * 0.008 * 3.6; // t/h — 0.8 wt% CO2 in steam
         if (st > 0.5) out.notes.push('Excess steam vented: ' + st.toFixed(0) + ' kg/s');
+        if (fl2) { // second flash: extra LP steam into whatever turbine capacity is left
+          const mF = Math.min(brine, n.flash2), s2 = mF * fl2.x;
+          let left = s2;
+          const condLeft = Math.max(0, condMW * 1e6 - sCond * wCond), bpLeft = Math.max(0, turbBPmW * 1e6 - sBP * wBP);
+          const c2 = Math.min(left, condLeft / wCond2); left -= c2;
+          const b2 = wBP2 > 0 ? Math.min(left, bpLeft / wBP2) : 0; left -= b2;
+          MW += (c2 * wCond2 + b2 * wBP2) / 1e6;
+          if (left > 0.5) out.notes.push('LP steam vented (no spare turbine capacity): ' + left.toFixed(0) + ' kg/s');
+          brineT = ((mF - s2) * fl2.Ts + (brine - mF) * fl.Ts) / Math.max(1e-9, brine - s2);
+          brine -= s2; steam += s2; out.lpSteam = (out.lpSteam || 0) + s2;
+        }
       } else {
         brineT = Math.min(TH.tsat(Pwh), hMix / TH.CP);
       }
@@ -219,11 +239,18 @@
         out.sources.push(...R.distributeSources(m, o.w, -qi, 0));
         out.wells[o.w.id] = { q: qi, qMax: o.d.q, T: o.d.feed.T, P: o.d.feed.P, h: o.h, x: TH.flash(o.h, Psep).x };
       }
+      // silica: concentrated by steam loss, less soluble as brine cools (Fournier's solubility curves)
+      const Tres = wl.reduce((a, b) => a + b.d.feed.T * b.d.q, 0) / qMax;
+      const sio2 = 10 ** (5.19 - 1309 / (Tres + 273.15)) * q / Math.max(1e-9, brine);
+      const ssi = sio2 / 10 ** (4.52 - 731 / (brineT + 273.15));
+      out.ssi = Math.max(out.ssi || 0, ssi);
+      if (ssi > 1.1) out.notes.push(`Silica scaling risk: brine is supersaturated (index ${ssi.toFixed(2)}). Real plants keep brine hotter or treat it.`);
       out.produced += q; out.steam += steam; out.brine += brine;
       out.grossMW += MW; out.netMW += netMW; out.exportCap += n.sub;
-      res.MW = netMW;
+      res.MW = netMW; Object.assign(res, { grossMW: MW, produced: q, steam, brine, injected: toInj, dumped: brine - toInj, ssi, brineT });
     }
     out.flashT = flashT; out.wCond = wCond; out.wBP = wBP;
+    out.P2 = (Math.max(0.3e5, Math.min((S.psep2 || 2) * 1e5, Psep - 0.5e5))) / 1e5;
     return out;
   }
 
